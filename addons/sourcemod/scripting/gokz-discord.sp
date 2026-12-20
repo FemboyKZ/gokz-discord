@@ -31,7 +31,7 @@ public Plugin myinfo =
 	name = "GOKZ Discord",
 	author = "zer0.k, (fkz fork)",
 	description = "",
-	version = "0.2.2",
+	version = "0.2.3",
 	url = "https://github.com/FemboyKZ/gokz-discord"
 };
 

@@ -14,9 +14,9 @@
 [submodule "submodules/sm-json"]
 	path = submodules/sm-json
 	url = https://github.com/clugg/sm-json.git
-[submodule "submodules/SteamWorks"]
-	path = submodules/SteamWorks
-	url = https://github.com/KyleSanderson/SteamWorks.git
+[submodule "submodules/SM-SteamWorks"]
+	path = submodules/SM-SteamWorks
+	url = https://github.com/alliedmodders/SM-SteamWorks.git
 [submodule "submodules/csgo-sm-globalapi"]
 	path = submodules/csgo-sm-globalapi
 	url = https://github.com/KZGlobalTeam/csgo-sm-globalapi

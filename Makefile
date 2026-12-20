@@ -4,7 +4,7 @@ SCRIPTING := addons/sourcemod/scripting
 # json + SteamWorks > GlobalAPI > gokz > more-stats
 INCLUDES := $(SCRIPTING)/include \
 	submodules/sm-json/$(SCRIPTING)/include \
-	submodules/SteamWorks/Pawn/includes \
+	submodules/SM-SteamWorks/Pawn/includes \
 	submodules/csgo-sm-globalapi/include \
 	submodules/gokz/$(SCRIPTING)/include \
 	submodules/discord-api/include \
