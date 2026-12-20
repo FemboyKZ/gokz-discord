@@ -26,7 +26,7 @@ enum
 	RecordType_GlobalProWR
 };
 
-stock char gC_RecordType_Names[RecordType_GlobalProWR + 1][] = 
+stock char gC_RecordType_Names[RecordType_GlobalProWR + 1][] =
 {
 	"Default",
 	"Local Nub PB",
@@ -53,7 +53,7 @@ enum struct Record {
 	float runTime;
 	int teleportsUsed;
 
-	// Local ranking variables	
+	// Local ranking variables
 	int style;
 	bool firstTime;
 	float pbDiff;
@@ -62,7 +62,7 @@ enum struct Record {
 	bool firstTimePro;
 	float pbDiffPro;
 	int rankPro;
-	int maxRankPro;	
+	int maxRankPro;
 
 	// Global ranking variables
 	int rankGlobal;
@@ -87,7 +87,7 @@ enum struct Record {
 	int aaTime;
 	int velChangeTime;
 	int scrollStats[5];
-	
+
 	// Core methods
 	void Init(int client, int course, float time, int teleportsUsed)
 	{
@@ -105,10 +105,9 @@ enum struct Record {
 	}
 
 	// Local ranking methods
-	bool InitLocal(int accountID, int mapID, int course, int mode, int style, float runTime, int teleportsUsed, 
+	bool InitLocal(int accountID, int mapID, int course, int mode, int style, float runTime, int teleportsUsed,
 		bool firstTime, float pbDiff, int rank, int maxRank, bool firstTimePro, float pbDiffPro, int rankPro, int maxRankPro)
 	{
-		
 		// We don't try to match maps, this can cause a very unlikely problem that runs on different maps are matched.
 		if (!this.matchedLocal
 			&& this.accountID == accountID
@@ -130,7 +129,7 @@ enum struct Record {
 			this.maxRankPro = maxRankPro;
 			return true;
 		}
-		else 
+		else
 		{
 			return false;
 		}
@@ -242,7 +241,7 @@ enum struct Record {
 		return recordType;
 	}
 
-	void InitMoreStats(int bhopCount, int perfCount, int airTime, int strafeCount, 
+	void InitMoreStats(int bhopCount, int perfCount, int airTime, int strafeCount,
 		int overlap, int deadAir, int badAngles, int aaTime, int velChangeTime, int scrollStats[5])
 	{
 		this.bhopCount = bhopCount;

@@ -2,7 +2,6 @@
 
 #include <SteamWorks>
 #include <json>
-#include <discord>
 #include <gokz/core>
 #include <record>
 #include <autoexecconfig>
@@ -24,6 +23,7 @@
 #include "gokz-discord/embeds.sp"
 
 #pragma newdecls required
+#pragma dynamic 32768
 #pragma semicolon 1
 
 public Plugin myinfo =
@@ -39,7 +39,7 @@ public void OnPluginStart()
 {
 	LoadTranslations("gokz-discord.phrases");
 	CreateConVars();
-	
+
 	gA_Records = new ArrayList(sizeof(Record));
 
 	InitAnnounceTimer();
@@ -50,7 +50,7 @@ static void CreateConVars()
 {
 	AutoExecConfig_SetFile("gokz-discord", "sourcemod/gokz");
 	AutoExecConfig_SetCreateFile(true);
-	
+
 	gCV_UseLocalRank = AutoExecConfig_CreateConVar("gokz_discord_use_local", "1", "Whether local ranking is used.", _, true, 0.0, true, 1.0);
 	gCV_UseGlobalRank = AutoExecConfig_CreateConVar("gokz_discord_use_global", "1", "Whether global ranking is used.", _, true, 0.0, true, 1.0);
 	gCV_AnnounceBonus = AutoExecConfig_CreateConVar("gokz_discord_announce_bonus", "1", "Whether bonus runs are announced.", _, true, 0.0, true, 1.0);
@@ -80,7 +80,7 @@ static void CreateConVars()
 	gCV_ShowScrollStats = AutoExecConfig_CreateConVar("gokz_discord_show_scrollstats", "1", "Show scroll statistics in the announcement (more-stats)", _, true, 0.0, true, 1.0);
 
 	AutoExecConfig_ExecuteFile();
-	AutoExecConfig_CleanFile();	
+	AutoExecConfig_CleanFile();
 }
 
 public void OnAllPluginsLoaded()
@@ -198,11 +198,13 @@ void DiscordAnnounceRecord(Record record)
 	}
 	char webHookURL[2048];
 	GetWebHook(record, webHookURL, sizeof(webHookURL));
-	DiscordWebHook webHook = new DiscordWebHook(webHookURL);
-	webHook.Embed(CreateEmbed(record));
-	webHook.SetContent(AnnounceContent(record));
-	webHook.Send();
-	webHook.Dispose();
+	JSON_Object payload = new JSON_Object();
+	JSON_Array embeds = new JSON_Array();
+	embeds.PushObject(CreateEmbed(record));
+	payload.SetObject("embeds", embeds);
+	payload.SetString("content", AnnounceContent(record));
+	SendWebHook(webHookURL, payload);
+	json_cleanup_and_delete(payload);
 }
 
 static char[] AnnounceContent(Record record)
@@ -221,6 +223,6 @@ static char[] AnnounceContent(Record record)
 	}
 
 	gKV_DiscordConfig.GetString("Content", value, sizeof(value));
-	DiscordReplaceString(record, value, sizeof(value));	
+	DiscordReplaceString(record, value, sizeof(value));
 	return value;
 }

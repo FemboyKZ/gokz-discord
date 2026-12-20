@@ -1,43 +1,58 @@
-DiscordEmbed CreateEmbed(Record record)
+JSON_Object CreateEmbed(Record record)
 {
-	DiscordEmbed embed = new DiscordEmbed();
-	embed.WithTitle(TitleField(record));
-	embed.AddField(PlayerField(record));
-	embed.AddField(ModeField(record));
-	embed.AddField(MapField(record));
+	JSON_Object embed = new JSON_Object();
+	JSON_Array fields = new JSON_Array();
+	embed.SetString("title", TitleField(record));
+	fields.PushObject(PlayerField(record));
+	fields.PushObject(ModeField(record));
+	fields.PushObject(MapField(record));
 	if (gCV_ShowCourse.BoolValue)
 	{
-		embed.AddField(CourseField(record));
+		fields.PushObject(CourseField(record));
 	}
 	if (gCV_ShowRunTime.IntValue > 0)
 	{
-		embed.AddField(RunTimeField(record));
-	}	
+		fields.PushObject(RunTimeField(record));
+	}
 	if (gCV_ShowRank.BoolValue)
 	{
-		embed.AddField(RankField(record));
+		fields.PushObject(RankField(record));
 	}
 	if (gCV_ShowServer.BoolValue)
 	{
-		embed.AddField(ServerField(record));
+		fields.PushObject(ServerField(record));
 	}
 	if (gCV_ShowThumbnail.BoolValue)
 	{
-		embed.WithThumbnail(Thumbnail(record));
+		embed.SetObject("thumbnail", Thumbnail(record));
 	}
 	if (gCV_ShowTimestamp.BoolValue)
 	{
-		embed.WithTimestamp(new DateTime(record.timestamp));
+		char timestamp[32];
+		FormatTime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S%z", record.timestamp);
+		embed.SetString("timestamp", timestamp);
 	}
 	if (gCV_UseMoreStats.BoolValue && gB_MoreStats)
 	{
-		embed.AddField(MoreStatsField(record));
+		fields.PushObject(MoreStatsField(record));
 	}
-	embed.SetColor(Color(record));
+	embed.SetObject("fields", fields);
+	char color[16];
+	strcopy(color, sizeof(color), Color(record));
+	embed.SetInt("color", StringToInt(color[1], 16));
 	return embed;
 }
 
-static DiscordEmbedField PlayerField(Record record)
+static JSON_Object Field(const char[] name, const char[] value, bool inline)
+{
+	JSON_Object field = new JSON_Object();
+	field.SetString("name", name);
+	field.SetString("value", value);
+	field.SetBool("inline", inline);
+	return field;
+}
+
+static JSON_Object PlayerField(Record record)
 {
 	char buffer[768];
 	gKV_DiscordConfig.Rewind();
@@ -46,21 +61,21 @@ static DiscordEmbedField PlayerField(Record record)
 		gKV_DiscordConfig.SetString("url", "https://steamcommunity.com/profiles/PLAYER_STEAM64");
 
 	}
-	
+
 	gKV_DiscordConfig.GetString("url", buffer, sizeof(buffer));
 	DiscordReplaceString(record, buffer, sizeof(buffer));
 
 	char value[MAX_FIELD_VALUE_LENGTH];
 	FormatEx(value, MAX_FIELD_VALUE_LENGTH, "[%s](%s)", record.playerName, buffer);
-	return new DiscordEmbedField("Player", value, true);
+	return Field("Player", value, true);
 }
 
-static DiscordEmbedField ModeField(Record record)
+static JSON_Object ModeField(Record record)
 {
-	return new DiscordEmbedField("Mode", gC_ModeNames[record.mode], true);
+	return Field("Mode", gC_ModeNames[record.mode], true);
 }
 
-static DiscordEmbedField MapField(Record record)
+static JSON_Object MapField(Record record)
 {
 	char buffer[768];
 	gKV_DiscordConfig.Rewind();
@@ -68,28 +83,28 @@ static DiscordEmbedField MapField(Record record)
 	{
 		SetFailState("[GOKZ-Discord] Failed to obtain Discord Map config!");
 	}
-	
+
 	gKV_DiscordConfig.GetString("url", buffer, sizeof(buffer));
 
 	DiscordReplaceString(record, buffer, sizeof(buffer));
-	
+
 	char value[MAX_FIELD_VALUE_LENGTH];
 	FormatEx(value, MAX_FIELD_VALUE_LENGTH, "[%s](%s)", record.mapName, buffer);
-	return new DiscordEmbedField("Map", value, true);
+	return Field("Map", value, true);
 }
 
-static DiscordEmbedField CourseField(Record record)
+static JSON_Object CourseField(Record record)
 {
-	if (record.course == 0) return new DiscordEmbedField("Course", "Main", true);
+	if (record.course == 0) return Field("Course", "Main", true);
 	else
 	{
 		char value[MAX_FIELD_VALUE_LENGTH];
 		FormatEx(value, sizeof(value), "Bonus %i", record.course);
-		return new DiscordEmbedField("Course", value, true);
+		return Field("Course", value, true);
 	}
 }
 
-static DiscordEmbedThumbnail Thumbnail(Record record)
+static JSON_Object Thumbnail(Record record)
 {
 	char url[2048];
 	gKV_DiscordConfig.Rewind();
@@ -97,15 +112,19 @@ static DiscordEmbedThumbnail Thumbnail(Record record)
 	{
 		SetFailState("[GOKZ-Discord] Failed to obtain Discord Thumbnail config!");
 	}
-	
+
 	gKV_DiscordConfig.GetString("url", url, sizeof(url));
 	DiscordReplaceString(record, url, sizeof(url));
 	int height = gKV_DiscordConfig.GetNum("height");
 	int width = gKV_DiscordConfig.GetNum("width");
-	return new DiscordEmbedThumbnail(url, height, width);
+	JSON_Object thumbnail = new JSON_Object();
+	thumbnail.SetString("url", url);
+	thumbnail.SetInt("height", height);
+	thumbnail.SetInt("width", width);
+	return thumbnail;
 }
 
-static DiscordEmbedField RunTimeField(Record record)
+static JSON_Object RunTimeField(Record record)
 {
 	char value[MAX_FIELD_VALUE_LENGTH];
 	if (gCV_ShowTeleports.BoolValue)
@@ -135,10 +154,10 @@ static DiscordEmbedField RunTimeField(Record record)
 			StrCat(value, MAX_FIELD_VALUE_LENGTH, improve);
 		}
 	}
-	return new DiscordEmbedField("Runtime", value, true);	
+	return Field("Runtime", value, true);
 }
 
-static DiscordEmbedField RankField(Record record)
+static JSON_Object RankField(Record record)
 {
 	// Rank
 	// Overall #1/2 (Global #12)
@@ -147,7 +166,7 @@ static DiscordEmbedField RankField(Record record)
 	if (record.matchedLocal)
 	{
 		Format(value, MAX_FIELD_VALUE_LENGTH, "Overall #%i/%i", record.rank, record.maxRank);
-		char globalRank[16];		
+		char globalRank[16];
 		if (record.matchedGlobal) FormatEx(globalRank, sizeof(globalRank), " (Global #%i)", record.rankGlobal);
 		StrCat(value, MAX_FIELD_VALUE_LENGTH, globalRank);
 		if (record.teleportsUsed == 0)
@@ -174,10 +193,10 @@ static DiscordEmbedField RankField(Record record)
 
 		}
 	}
-	return new DiscordEmbedField("Rank", value, true);
+	return Field("Rank", value, true);
 }
 
-static DiscordEmbedField ServerField(Record record)
+static JSON_Object ServerField(Record record)
 {
 	// Max field length is 1024.
 	char url[768];
@@ -189,7 +208,7 @@ static DiscordEmbedField ServerField(Record record)
 	}
 	gKV_DiscordConfig.GetString("Name", name, sizeof(name));
 	gKV_DiscordConfig.GetString("url", url, sizeof(url));
-	
+
 	char value[MAX_FIELD_VALUE_LENGTH];
 	if (!url[0])
 	{
@@ -200,8 +219,8 @@ static DiscordEmbedField ServerField(Record record)
 		FormatEx(value, MAX_FIELD_VALUE_LENGTH, "[%s](%s)", name, url);
 	}
 
-	DiscordReplaceString(record, value, sizeof(value));	
-	return new DiscordEmbedField("Server", value, false);
+	DiscordReplaceString(record, value, sizeof(value));
+	return Field("Server", value, false);
 }
 
 static char[] TitleField(Record record)
@@ -213,13 +232,13 @@ static char[] TitleField(Record record)
 	return title;
 }
 
-static DiscordEmbedField MoreStatsField(Record record)
+static JSON_Object MoreStatsField(Record record)
 {
 	char value[MAX_FIELD_VALUE_LENGTH];
 	char buffer[64];
 	float percent;
-	float percent2;	
-	
+	float percent2;
+
 	if (gCV_ShowPerfCount.BoolValue)
 	{
 		percent = record.perfCount == 0 ? 0.0 : float(record.perfCount) / record.bhopCount * 100;
@@ -287,7 +306,7 @@ static DiscordEmbedField MoreStatsField(Record record)
 		{
 			efficiency = 0.0;
 		}
-		else 
+		else
 		{
 			efficiency = registeredScrolls / (float(registeredScrolls) + (float(badScrolls) / 1.5)) * 100.0;
 		}
@@ -295,7 +314,7 @@ static DiscordEmbedField MoreStatsField(Record record)
 		FormatEx(buffer, sizeof(buffer), "Scroll Efficiency: %.2f%% | Average Timing: %s%.2f\n", efficiency, timingOffset >= 0.0 ? "+" : "", timingOffset);
 		StrCat(value, MAX_FIELD_VALUE_LENGTH, buffer);
 	}
-	return new DiscordEmbedField("More Stats", value, false);
+	return Field("More Stats", value, false);
 }
 
 static char[] Color(Record record)

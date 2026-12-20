@@ -1,3 +1,5 @@
+#define MAX_FIELD_VALUE_LENGTH 1024 // Discord embed limit
+
 ArrayList gA_Records;
 KeyValues gKV_DiscordConfig;
 

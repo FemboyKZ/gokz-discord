@@ -23,7 +23,7 @@ public void GOKZ_OnTimerEnd_Post(int client, int course, float time, int telepor
 		{
 			bhopCount += MoreStats_GetBhopTicks(client, mode, i, Scope_Run);
 		}
-		record.InitMoreStats(bhopCount, 
+		record.InitMoreStats(bhopCount,
 			MoreStats_GetPerfCount(client, mode, Scope_Run),
 			MoreStats_GetAirTime(client, mode, Scope_Run),
 			MoreStats_GetStrafeCount(client, mode, Scope_Run),
@@ -82,7 +82,7 @@ public void GOKZ_LR_OnTimeProcessed(int client, int steamID, int mapID, int cour
 	for (int i = 0; i < gA_Records.Length; i++)
 	{
 		gA_Records.GetArray(i, record);
-		if (record.InitLocal(steamID, mapID, course, mode, style, runTime, teleportsUsed, 
+		if (record.InitLocal(steamID, mapID, course, mode, style, runTime, teleportsUsed,
 			firstTime, pbDiff, rank, maxRank, firstTimePro, pbDiffPro, rankPro, maxRankPro))
 		{
 			gA_Records.SetArray(i, record);

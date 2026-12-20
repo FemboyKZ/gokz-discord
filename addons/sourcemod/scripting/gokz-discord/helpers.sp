@@ -1,7 +1,7 @@
 void UpdateDiscordKV()
 {
 	gKV_DiscordConfig = new KeyValues("Discord");
-	
+
 	char sFile[PLATFORM_MAX_PATH];
 	BuildPath(Path_SM, sFile, sizeof(sFile), "configs/gokz-discord.cfg");
 
@@ -20,7 +20,7 @@ void GetWebHook(Record record, char[] url, int size)
 	{
 		SetFailState("[GOKZ-Discord] Failed to obtain Discord webhook!");
 	}
-	
+
 	int recordType = record.GetRecordType(gCV_MinRankLocal.IntValue, gCV_MinRankGlobal.IntValue);
 	gKV_DiscordConfig.GetString(gC_RecordType_Names[recordType], url, size);
 	// Use default if there's no override
@@ -52,7 +52,7 @@ void DiscordReplaceString(Record record, char[] input, int size)
 
 	// Host
 	GetConVarString(FindConVar("hostname"), buffer, sizeof(buffer));
-	ReplaceString(input, size, "HOST_NAME", buffer);	
+	ReplaceString(input, size, "HOST_NAME", buffer);
 	int ip[4];
 	SteamWorks_GetPublicIP(ip);
 	FormatEx(buffer, sizeof(buffer), "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
@@ -68,4 +68,33 @@ void DiscordReplaceString(Record record, char[] input, int size)
 	}
 	gKV_DiscordConfig.GetString(gC_ModeNames[record.mode], buffer, sizeof(buffer));
 	ReplaceString(input, size, "MODE_NAME", buffer);
+}
+
+void SendWebHook(const char[] url, JSON_Object payload)
+{
+	static char body[16384];
+	json_encode(payload, body, sizeof(body));
+
+	Handle request = SteamWorks_CreateHTTPRequest(k_EHTTPMethodPOST, url);
+	if (request == null)
+	{
+		LogError("[GOKZ-Discord] Invalid webhook URL \"%s\"", url);
+		return;
+	}
+	SteamWorks_SetHTTPRequestRawPostBody(request, "application/json; charset=UTF-8", body, strlen(body));
+	SteamWorks_SetHTTPCallbacks(request, OnWebHookCompleted);
+	SteamWorks_SendHTTPRequest(request);
+}
+
+static void OnWebHookCompleted(Handle request, bool failure, bool requestSuccessful, EHTTPStatusCode status)
+{
+	if (failure || !requestSuccessful || status < k_EHTTPStatusCode200OK || status >= k_EHTTPStatusCode300MultipleChoices)
+	{
+		int size;
+		SteamWorks_GetHTTPResponseBodySize(request, size);
+		char[] response = new char[size + 1];
+		SteamWorks_GetHTTPResponseBodyData(request, response, size);
+		LogError("[GOKZ-Discord] Webhook request failed (HTTP %d): %s", status, response);
+	}
+	delete request;
 }

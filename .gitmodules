@@ -5,12 +5,6 @@
 	path = submodules/gokz
 	url = https://github.com/KZGlobalTeam/gokz.git
 	branch = dev
-[submodule "submodules/discord-api"]
-	path = submodules/discord-api
-	url = https://github.com/FemboyKZ/discord-api.git
-[submodule "submodules/DateTime"]
-	path = submodules/DateTime
-	url = https://github.com/KillStr3aK/DateTime.git
 [submodule "submodules/sm-json"]
 	path = submodules/sm-json
 	url = https://github.com/clugg/sm-json.git

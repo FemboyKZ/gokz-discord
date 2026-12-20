@@ -7,8 +7,6 @@ INCLUDES := $(SCRIPTING)/include \
 	submodules/SM-SteamWorks/Pawn/includes \
 	submodules/csgo-sm-globalapi/include \
 	submodules/gokz/$(SCRIPTING)/include \
-	submodules/discord-api/include \
-	submodules/DateTime \
 	submodules/more-stats/$(SCRIPTING)/include
 
 $(SCRIPTING)/gokz-discord.smx: FORCE
