@@ -2,7 +2,9 @@ name: Compile with SourceMod
 
 on:
   pull_request:
+    branches: "**"
   push:
+    branches: "**"
     tags:
       - "**"
   workflow_dispatch:
