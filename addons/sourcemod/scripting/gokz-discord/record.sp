@@ -1,15 +1,6 @@
-#define STEAMWORKS_HTTP_TIMEOUT_DURATION 60
+#define GLOBAL_MAX_WAIT_TIME 20 // GlobalAPI times out after 15.
 #define RUNTIME_MAX_DEVIATION 0.01
 #define LOCAL_MAX_WAIT_TIME 30
-
-enum
-{
-	RunAnnounceType_LocalOnly,
-	RunAnnounceType_GlobalOnly,
-	RunAnnounceType_Both,
-	RunAnnounceType_LocalFallback, // Fallback to local ranking is the map is not global or API is down
-	RunAnnounceType_Count
-};
 
 enum
 {
@@ -26,7 +17,7 @@ enum
 	RecordType_GlobalProWR
 };
 
-stock char gC_RecordType_Names[RecordType_GlobalProWR + 1][] =
+char gC_RecordType_Names[RecordType_GlobalProWR + 1][] =
 {
 	"Default",
 	"Local Nub PB",
@@ -42,7 +33,7 @@ stock char gC_RecordType_Names[RecordType_GlobalProWR + 1][] =
 };
 
 enum struct Record {
-	char playerName[MAX_NAME_LENGTH];
+	char playerName[MAX_NAME_LENGTH * 3];
 	int accountID;
 	char fullAccountID[32];
 	char steamID32[32];
@@ -54,7 +45,6 @@ enum struct Record {
 	int teleportsUsed;
 
 	// Local ranking variables
-	int style;
 	bool firstTime;
 	float pbDiff;
 	int rank;
@@ -77,6 +67,7 @@ enum struct Record {
 	bool matchedGlobal;
 
 	// more-stats integration
+	bool hasMoreStats;
 	int bhopCount;
 	int perfCount;
 	int airTime;
@@ -86,12 +77,14 @@ enum struct Record {
 	int badAngles;
 	int aaTime;
 	int velChangeTime;
-	int scrollStats[5];
+	int scrollStats[SCROLLEFF_COUNT];
 
 	// Core methods
 	void Init(int client, int course, float time, int teleportsUsed)
 	{
-		GetClientName(client, this.playerName, MAX_NAME_LENGTH);
+		char name[MAX_NAME_LENGTH];
+		GetClientName(client, name, sizeof(name));
+		EscapeMarkdown(name, this.playerName);
 		this.accountID = GetSteamAccountID(client);
 		GetClientAuthId(client, AuthId_Steam2, this.steamID32, sizeof(Record::steamID32));
 		GetClientAuthId(client, AuthId_Steam3, this.fullAccountID, sizeof(Record::fullAccountID));
@@ -105,7 +98,7 @@ enum struct Record {
 	}
 
 	// Local ranking methods
-	bool InitLocal(int accountID, int mapID, int course, int mode, int style, float runTime, int teleportsUsed,
+	bool MatchLocal(int accountID, int course, int mode, float runTime, int teleportsUsed,
 		bool firstTime, float pbDiff, int rank, int maxRank, bool firstTimePro, float pbDiffPro, int rankPro, int maxRankPro)
 	{
 		// We don't try to match maps, this can cause a very unlikely problem that runs on different maps are matched.
@@ -118,7 +111,6 @@ enum struct Record {
 			&& this.timestamp + LOCAL_MAX_WAIT_TIME > GetTime()) // It is extremely unlikely that a SQL query takes 30 seconds.
 		{
 			this.matchedLocal = true;
-			this.style = style;
 			this.firstTime = firstTime;
 			this.pbDiff = pbDiff;
 			this.rank = rank;
@@ -136,7 +128,7 @@ enum struct Record {
 	}
 
 	// Global ranking methods
-	bool InitGlobal(int client, int course, int mode, int timeType, int rank, int rankOverall, float runTime)
+	bool MatchGlobal(int client, int course, int mode, int timeType, int rank, int rankOverall, float runTime)
 	{
 		if (!this.matchedGlobal
 			&& this.accountID == GetSteamAccountID(client)
@@ -144,7 +136,7 @@ enum struct Record {
 			&& this.mode == mode
 			&& ((this.teleportsUsed != 0 && timeType == TimeType_Nub) || (this.teleportsUsed == 0 && timeType == TimeType_Pro))
 			&& FloatAbs(this.runTime - runTime) <= RUNTIME_MAX_DEVIATION
-			&& this.timestamp + STEAMWORKS_HTTP_TIMEOUT_DURATION > GetTime())
+			&& this.timestamp + GLOBAL_MAX_WAIT_TIME > GetTime())
 		{
 			this.rankGlobal = rank;
 			this.rankOverallGlobal = rankOverall;
@@ -176,17 +168,6 @@ enum struct Record {
 			}
 			else if (this.timeType == TimeType_Pro)
 			{
-				if (this.rankOverallGlobal != 0)
-				{
-					if (this.rankOverallGlobal == 1)
-					{
-						recordType = IntMax(recordType, RecordType_GlobalProWR);
-					}
-					else if (this.rankOverallGlobal <= minTopRankGlobal)
-					{
-						recordType = IntMax(recordType, RecordType_GlobalProTop);
-					}
-				}
 				if (this.rankGlobal == 1)
 				{
 					recordType = IntMax(recordType, RecordType_GlobalProWR);
@@ -209,11 +190,7 @@ enum struct Record {
 			}
 			if (this.teleportsUsed == 0)
 			{
-				if (this.firstTimePro)
-				{
-					recordType = IntMax(recordType, RecordType_LocalProPB);
-				}
-				else if (this.pbDiffPro < 0)
+				if (this.firstTimePro || this.pbDiffPro < 0)
 				{
 					recordType = IntMax(recordType, RecordType_LocalProPB);
 				}
@@ -224,17 +201,13 @@ enum struct Record {
 			}
 			else
 			{
-				if (this.firstTime)
+				if (this.firstTime || this.pbDiff < 0)
 				{
 					recordType = IntMax(recordType, RecordType_LocalNubPB);
 				}
-				else if (this.pbDiff < 0)
+				if (recordType == RecordType_LocalNubPB && this.rank <= minTopRank)
 				{
-					recordType = IntMax(recordType, RecordType_LocalNubPB);
-				}
-				if (recordType == RecordType_LocalNubPB && this.rank < minTopRank)
-				{
-					recordType = IntMax(recordType, RecordType_LocalNubTop)
+					recordType = IntMax(recordType, RecordType_LocalNubTop);
 				}
 			}
 		}
@@ -242,8 +215,9 @@ enum struct Record {
 	}
 
 	void InitMoreStats(int bhopCount, int perfCount, int airTime, int strafeCount,
-		int overlap, int deadAir, int badAngles, int aaTime, int velChangeTime, int scrollStats[5])
+		int overlap, int deadAir, int badAngles, int aaTime, int velChangeTime, int scrollStats[SCROLLEFF_COUNT])
 	{
+		this.hasMoreStats = true;
 		this.bhopCount = bhopCount;
 		this.perfCount = perfCount;
 		this.airTime = airTime;

@@ -1,27 +1,65 @@
-void UpdateDiscordKV()
+bool UpdateDiscordKV()
 {
-	gKV_DiscordConfig = new KeyValues("Discord");
-
 	char sFile[PLATFORM_MAX_PATH];
 	BuildPath(Path_SM, sFile, sizeof(sFile), "configs/gokz-discord.cfg");
 
-	if (!FileExists(sFile))
+	KeyValues kv = new KeyValues("Discord");
+	// ImportFromFile returns true on a syntax error.
+	if (!kv.ImportFromFile(sFile)
+		|| !HasSection(kv, "Webhook")
+		|| !HasSection(kv, "Map")
+		|| !HasSection(kv, "EmbedColors")
+		|| !HasSection(kv, "Modes")
+		|| (gCV_ShowServer.BoolValue && !HasSection(kv, "Server"))
+		|| (gCV_ShowThumbnail.BoolValue && !HasSection(kv, "Thumbnail")))
 	{
-		SetFailState("[GOKZ-Discord] \"%s\" not found!", sFile);
+		LogError("[GOKZ-Discord] Failed to load \"%s\", %s.", sFile, gKV_DiscordConfig == null ? "record not announced" : "using the previous config");
+		delete kv;
+		return gKV_DiscordConfig != null;
 	}
-	gKV_DiscordConfig.ImportFromFile(sFile);
+
+	delete gKV_DiscordConfig;
+	gKV_DiscordConfig = kv;
+	return true;
 }
 
-void GetWebHook(Record record, char[] url, int size)
+static bool HasSection(KeyValues kv, const char[] name)
 {
-	UpdateDiscordKV();
-	gKV_DiscordConfig.Rewind();
-	if (!gKV_DiscordConfig.JumpToKey("Webhook"))
+	kv.Rewind();
+	if (!kv.JumpToKey(name))
 	{
-		SetFailState("[GOKZ-Discord] Failed to obtain Discord webhook!");
+		LogError("[GOKZ-Discord] Config section \"%s\" is missing.", name);
+		return false;
 	}
+	return true;
+}
 
-	int recordType = record.GetRecordType(gCV_MinRankLocal.IntValue, gCV_MinRankGlobal.IntValue);
+// output needs 3x the size of input.
+void EscapeMarkdown(const char[] input, char[] output)
+{
+	int length;
+	for (int i = 0; input[i] != '\0'; i++)
+	{
+		// An escaped bracket may still end a link.
+		if (input[i] == '[' || input[i] == ']')
+		{
+			length += strcopy(output[length], 4, input[i] == '[' ? "\xEF\xBC\xBB" : "\xEF\xBC\xBD");
+			continue;
+		}
+		if (FindCharInString("\\`*_~|<>@#:-", input[i]) != -1)
+		{
+			output[length++] = '\\';
+		}
+		output[length++] = input[i];
+	}
+	output[length] = '\0';
+}
+
+void GetWebHook(int recordType, char[] url, int size)
+{
+	gKV_DiscordConfig.Rewind();
+	gKV_DiscordConfig.JumpToKey("Webhook");
+
 	gKV_DiscordConfig.GetString(gC_RecordType_Names[recordType], url, size);
 	// Use default if there's no override
 	if (!url[0])
@@ -62,12 +100,36 @@ void DiscordReplaceString(Record record, char[] input, int size)
 
 	// Mode
 	gKV_DiscordConfig.Rewind();
-	if (!gKV_DiscordConfig.JumpToKey("Modes"))
-	{
-		SetFailState("[GOKZ-Discord] Failed to obtain Discord Modes config!");
-	}
+	gKV_DiscordConfig.JumpToKey("Modes");
 	gKV_DiscordConfig.GetString(gC_ModeNames[record.mode], buffer, sizeof(buffer));
 	ReplaceString(input, size, "MODE_NAME", buffer);
+}
+
+// sm-json cuts code points above U+FFFF, so split them into surrogates.
+void SetText(JSON_Object obj, const char[] key, const char[] text)
+{
+	int total = strlen(text);
+	char[] buffer = new char[total * 3 / 2 + 1];
+	int i, length, size;
+	while (i < total)
+	{
+		int c = json_ascii_to_utf8(text[i], total - i, size);
+		if (size != 4)
+		{
+			buffer[length++] = text[i++];
+			continue;
+		}
+		c -= 0x10000;
+		buffer[length++] = 0xED;
+		buffer[length++] = 0xA0 | (c >> 16);
+		buffer[length++] = 0x80 | ((c >> 10) & 0x3F);
+		buffer[length++] = 0xED;
+		buffer[length++] = 0xB0 | ((c >> 6) & 0x0F);
+		buffer[length++] = 0x80 | (c & 0x3F);
+		i += 4;
+	}
+	buffer[length] = '\0';
+	obj.SetString(key, buffer);
 }
 
 void SendWebHook(const char[] url, JSON_Object payload)
@@ -83,7 +145,11 @@ void SendWebHook(const char[] url, JSON_Object payload)
 	}
 	SteamWorks_SetHTTPRequestRawPostBody(request, "application/json; charset=UTF-8", body, strlen(body));
 	SteamWorks_SetHTTPCallbacks(request, OnWebHookCompleted);
-	SteamWorks_SendHTTPRequest(request);
+	if (!SteamWorks_SendHTTPRequest(request))
+	{
+		LogError("[GOKZ-Discord] Failed to send the webhook request");
+		delete request;
+	}
 }
 
 static void OnWebHookCompleted(Handle request, bool failure, bool requestSuccessful, EHTTPStatusCode status)

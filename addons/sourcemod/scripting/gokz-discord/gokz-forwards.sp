@@ -13,8 +13,8 @@ public void GOKZ_OnTimerEnd_Post(int client, int course, float time, int telepor
 	if (gB_MoreStats && gCV_UseMoreStats.BoolValue)
 	{
 		int mode = GOKZ_GetCoreOption(client, Option_Mode);
-		int scrollStats[5];
-		for (int i = 0; i < 5; i++)
+		int scrollStats[SCROLLEFF_COUNT];
+		for (int i = 0; i < SCROLLEFF_COUNT; i++)
 		{
 			scrollStats[i] = MoreStats_GetScrollStats(client, mode, i, Scope_Run);
 		}
@@ -43,19 +43,11 @@ public void GOKZ_GL_OnNewTopTime(int client, int course, int mode, int timeType,
 	{
 		return;
 	}
-	if (timeType != TimeType_Pro && gCV_ProOnly.BoolValue)
-	{
-		return;
-	}
-	if (course != 0 && !gCV_AnnounceBonus.BoolValue)
-	{
-		return;
-	}
 	Record record;
 	for (int i = 0; i < gA_Records.Length; i++)
 	{
 		gA_Records.GetArray(i, record);
-		if (record.InitGlobal(client, course, mode, timeType, rank, rankOverall, runTime))
+		if (record.MatchGlobal(client, course, mode, timeType, rank, rankOverall, runTime))
 		{
 			gA_Records.SetArray(i, record);
 			break;
@@ -63,18 +55,10 @@ public void GOKZ_GL_OnNewTopTime(int client, int course, int mode, int timeType,
 	}
 }
 
-public void GOKZ_LR_OnTimeProcessed(int client, int steamID, int mapID, int course, int mode, int style, float runTime, int teleportsUsed, 
+public void GOKZ_LR_OnTimeProcessed(int client, int steamID, int mapID, int course, int mode, int style, float runTime, int teleportsUsed,
 	bool firstTime, float pbDiff, int rank, int maxRank, bool firstTimePro, float pbDiffPro, int rankPro, int maxRankPro)
 {
 	if (!gCV_UseLocalRank.BoolValue)
-	{
-		return;
-	}
-	if (teleportsUsed != 0 && gCV_ProOnly.BoolValue)
-	{
-		return;
-	}
-	if (course != 0 && !gCV_AnnounceBonus.BoolValue)
 	{
 		return;
 	}
@@ -82,7 +66,7 @@ public void GOKZ_LR_OnTimeProcessed(int client, int steamID, int mapID, int cour
 	for (int i = 0; i < gA_Records.Length; i++)
 	{
 		gA_Records.GetArray(i, record);
-		if (record.InitLocal(steamID, mapID, course, mode, style, runTime, teleportsUsed,
+		if (record.MatchLocal(steamID, course, mode, runTime, teleportsUsed,
 			firstTime, pbDiff, rank, maxRank, firstTimePro, pbDiffPro, rankPro, maxRankPro))
 		{
 			gA_Records.SetArray(i, record);

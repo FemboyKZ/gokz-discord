@@ -1,15 +1,17 @@
+#pragma newdecls required
+#pragma dynamic 32768
+#pragma semicolon 1
+
 #include <sourcemod>
 
 #include <SteamWorks>
 #include <json>
 #include <gokz/core>
-#include <record>
 #include <autoexecconfig>
 
 #undef REQUIRE_EXTENSIONS
 #undef REQUIRE_PLUGIN
 
-#include <gokz/localdb>
 #include <gokz/localranks>
 #include <gokz/global>
 #include <more-stats>
@@ -17,21 +19,18 @@
 #define REQUIRE_EXTENSIONS
 #define REQUIRE_PLUGIN
 
+#include "gokz-discord/record.sp"
 #include "gokz-discord/globals.sp"
 #include "gokz-discord/helpers.sp"
 #include "gokz-discord/gokz-forwards.sp"
 #include "gokz-discord/embeds.sp"
 
-#pragma newdecls required
-#pragma dynamic 32768
-#pragma semicolon 1
-
 public Plugin myinfo =
 {
 	name = "GOKZ Discord",
-	author = "zer0.k, (fkz fork)",
-	description = "",
-	version = "0.2.3",
+	author = "zer0.k, jvnipers",
+	description = "Discord module for GOKZ",
+	version = "0.3.0",
 	url = "https://github.com/FemboyKZ/gokz-discord"
 };
 
@@ -43,7 +42,7 @@ public void OnPluginStart()
 	gA_Records = new ArrayList(sizeof(Record));
 
 	InitAnnounceTimer();
-	RegConsoleCmd("sm_testdiscord", DiscordInit);
+	RegAdminCmd("sm_testdiscord", DiscordInit, ADMFLAG_ROOT, "Announce a fake record.");
 }
 
 static void CreateConVars()
@@ -58,7 +57,7 @@ static void CreateConVars()
 
 	gCV_MinRankGlobal = AutoExecConfig_CreateConVar("gokz_discord_min_rank_global", "20", "Minimum rank for top time announcement (Global)", _, true, 1.0);
 	gCV_MinRankLocal = AutoExecConfig_CreateConVar("gokz_discord_min_rank_local", "10", "Minimum rank for top time announcement (Local)", _, true, 1.0);
-	gCV_MinRecordType = AutoExecConfig_CreateConVar("gokz_discord_min_record_type", "5", "Minimum record type for announcement", _, true, 1.0, true, float(RecordType_GlobalProWR));
+	gCV_MinRecordType = AutoExecConfig_CreateConVar("gokz_discord_min_record_type", "5", "Minimum record type for announcement (1 = Local Nub PB, 2 = Local Pro PB, 3 = Local Nub Top, 4 = Local Pro Top, 5 = Global Nub Top, 6 = Global Pro Top, 7 = Nub SR, 8 = Pro SR, 9 = Nub WR, 10 = Pro WR)", _, true, 1.0, true, float(RecordType_GlobalProWR));
 
 	gCV_ShowCourse = AutoExecConfig_CreateConVar("gokz_discord_show_course", "1", "Show course id in the announcement", _, true, 0.0, true, 1.0);
 	gCV_ShowRunTime = AutoExecConfig_CreateConVar("gokz_discord_show_run_time", "2", "Show run time in the announcement (0 = Disabled, 1 = Enable without Local PB Diff, 2 = Enable with Local PB Diff)", _, true, 0.0, true, 2.0);
@@ -85,11 +84,6 @@ static void CreateConVars()
 
 public void OnAllPluginsLoaded()
 {
-	if (!LibraryExists("gokz-core"))
-	{
-		SetFailState("[GOKZ-Discord] Missing required plugin: gokz-core");
-	}
-
 	if (LibraryExists("gokz-global"))
 	{
 		gB_GOKZGlobal = true;
@@ -138,12 +132,22 @@ public void OnLibraryRemoved(const char[] name)
 
 public Action DiscordInit(int client, int argc)
 {
+	if (client == 0)
+	{
+		ReplyToCommand(client, "[GOKZ-Discord] This command can only be used in game.");
+		return Plugin_Handled;
+	}
 	Record record;
 	record.Init(client, 1, 133333.37, 0);
-	record.InitLocal(GetSteamAccountID(client), 1, 1, GOKZ_GetCoreOption(client, Option_Mode), 0, 133333.37, 0, false, 5.0, 2, 2, false, -5.0, 2, 2);
-	record.InitGlobal(client, 1, GOKZ_GetCoreOption(client, Option_Mode), TimeType_Pro, 90, 90, 133333.37);
-	record.InitMoreStats(1,2,3,4,5,6,7,8,9,{1,2,3,4,5});
+	record.MatchLocal(GetSteamAccountID(client), 1, GOKZ_GetCoreOption(client, Option_Mode), 133333.37, 0, false, 5.0, 2, 2, false, -5.0, 2, 2);
+	// Rank 1 passes any min_record_type.
+	record.MatchGlobal(client, 1, GOKZ_GetCoreOption(client, Option_Mode), TimeType_Pro, 1, 1, 133333.37);
+	if (gB_MoreStats)
+	{
+		record.InitMoreStats(1,2,3,4,5,6,7,8,9,{1,2,3,4,5});
+	}
 	gA_Records.PushArray(record, sizeof(Record));
+	ReplyToCommand(client, "[GOKZ-Discord] A fake record will be announced within 5 seconds.");
 	return Plugin_Handled;
 }
 
@@ -155,38 +159,26 @@ void InitAnnounceTimer()
 public Action Timer_CheckRecord(Handle timer)
 {
 	Record record;
-	for (int i = 0; i < gA_Records.Length; i++)
+	int i = 0;
+	while (i < gA_Records.Length)
 	{
 		gA_Records.GetArray(i, record, sizeof(Record));
-		if (record.matchedLocal && record.matchedGlobal)
+		if (IsWaitingForRanks(record))
 		{
-			DiscordAnnounceRecord(record);
-			gA_Records.Erase(i);
+			i++;
+			continue;
 		}
-		else if (record.matchedLocal)
-		{
-			// Wait for timeout, or don't wait at all if there's no global plugin
-			if (!gB_GOKZGlobal || !gCV_UseGlobalRank.BoolValue || record.timestamp + STEAMWORKS_HTTP_TIMEOUT_DURATION < GetTime())
-			{
-				DiscordAnnounceRecord(record);
-				gA_Records.Erase(i);
-			}
-		}
-		else if (record.matchedGlobal)
-		{
-			// Wait for some duration or don't wait at all if there's no local ranking
-			if (!gB_GOKZLocal || !gCV_UseLocalRank.BoolValue || record.timestamp + LOCAL_MAX_WAIT_TIME < GetTime())
-			{
-				DiscordAnnounceRecord(record);
-				gA_Records.Erase(i);
-			}
-		}
-		else if (record.timestamp + IntMax(LOCAL_MAX_WAIT_TIME, STEAMWORKS_HTTP_TIMEOUT_DURATION) < GetTime())
-		{
-			// This won't ever get announced, erase it
-			gA_Records.Erase(i);
-		}
+		gA_Records.Erase(i);
+		DiscordAnnounceRecord(record);
 	}
+	return Plugin_Continue;
+}
+
+static bool IsWaitingForRanks(Record record)
+{
+	int age = GetTime() - record.timestamp;
+	return (!record.matchedLocal && gB_GOKZLocal && gCV_UseLocalRank.BoolValue && age <= LOCAL_MAX_WAIT_TIME)
+		|| (!record.matchedGlobal && gB_GOKZGlobal && gCV_UseGlobalRank.BoolValue && age <= GLOBAL_MAX_WAIT_TIME);
 }
 
 void DiscordAnnounceRecord(Record record)
@@ -196,13 +188,22 @@ void DiscordAnnounceRecord(Record record)
 	{
 		return;
 	}
+	if (!UpdateDiscordKV())
+	{
+		return;
+	}
 	char webHookURL[2048];
-	GetWebHook(record, webHookURL, sizeof(webHookURL));
+	GetWebHook(recordType, webHookURL, sizeof(webHookURL));
 	JSON_Object payload = new JSON_Object();
 	JSON_Array embeds = new JSON_Array();
-	embeds.PushObject(CreateEmbed(record));
+	embeds.PushObject(CreateEmbed(record, recordType));
 	payload.SetObject("embeds", embeds);
-	payload.SetString("content", AnnounceContent(record));
+	SetText(payload, "content", AnnounceContent(record));
+	JSON_Array mentionTypes = new JSON_Array();
+	mentionTypes.PushString("roles");
+	JSON_Object allowedMentions = new JSON_Object();
+	allowedMentions.SetObject("parse", mentionTypes);
+	payload.SetObject("allowed_mentions", allowedMentions);
 	SendWebHook(webHookURL, payload);
 	json_cleanup_and_delete(payload);
 }
@@ -213,12 +214,6 @@ static char[] AnnounceContent(Record record)
 	gKV_DiscordConfig.Rewind();
 	if (!gKV_DiscordConfig.JumpToKey("Content"))
 	{
-		gKV_DiscordConfig.JumpToKey("Content", true);
-		gKV_DiscordConfig.SetString("Content", " ");
-		char sFile[PLATFORM_MAX_PATH];
-		BuildPath(Path_SM, sFile, sizeof(sFile), "configs/gokz-discord.cfg");
-		gKV_DiscordConfig.Rewind();
-		gKV_DiscordConfig.ExportToFile(sFile);
 		return value;
 	}
 
