@@ -1,6 +1,6 @@
 [submodule "submodules/more-stats"]
 	path = submodules/more-stats
-	url = https://github.com/zer0k-z/more-stats.git
+	url = https://github.com/FemboyKZ/more-stats.git
 [submodule "submodules/gokz"]
 	path = submodules/gokz
 	url = https://github.com/KZGlobalTeam/gokz.git
@@ -14,4 +14,3 @@
 [submodule "submodules/csgo-sm-globalapi"]
 	path = submodules/csgo-sm-globalapi
 	url = https://github.com/KZGlobalTeam/csgo-sm-globalapi
-	branch = misc
